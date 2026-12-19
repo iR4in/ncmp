@@ -53,6 +53,7 @@ jobs:
         TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         TARGET_POINTS: ${{ secrets.TARGET_POINTS }}
         COMMENT_PROB: ${{ secrets.COMMENT_PROB }}
+        LOGIN_METHOD: ${{ secrets.LOGIN_METHOD }}
         NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL }}
         EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
         SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
@@ -74,6 +75,7 @@ jobs:
         TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         TARGET_POINTS: ${{ secrets.TARGET_POINTS }}
         COMMENT_PROB: ${{ secrets.COMMENT_PROB }}
+        LOGIN_METHOD: ${{ secrets.LOGIN_METHOD }}
         NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL }}
         EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
         SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
