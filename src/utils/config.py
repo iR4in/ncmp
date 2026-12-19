@@ -99,6 +99,16 @@ class Config:
         switches = ("weekly_report", "full_extra_tasks", "score_five_test")
         if any(type(config.get(k, False)) is not bool for k in switches):
             raise ValueError("任务开关必须是 JSON 布尔值")
+        # 三个新字段写错类型会让运行期才炸，这里提前拦住。
+        target = config.get("target_points")
+        if target is not None and (type(target) is not int or target < 0):
+            raise ValueError("target_points 必须是非负整数（或省略）")
+        prob = config.get("comment_prob")
+        if prob is not None and (type(prob) not in (int, float) or not 0 <= prob <= 1):
+            raise ValueError("comment_prob 必须是 0 到 1 之间的数字（或省略）")
+        method = config.get("login_method")
+        if method is not None and method not in ("qr", "password"):
+            raise ValueError("login_method 只能是 qr 或 password")
 
     def get(self, key: str, default: Any = None) -> Any:
         """获取配置项"""

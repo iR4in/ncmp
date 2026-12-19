@@ -2,7 +2,7 @@
 import time
 from datetime import date, timedelta, timezone
 
-from .partner import PartnerReader, StopReading
+from .partner import PartnerReader
 from .schedule import bounds, days_left
 
 BJT = timezone(timedelta(hours=8))
