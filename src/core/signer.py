@@ -1,3 +1,4 @@
+import json
 import re
 import time
 from dataclasses import dataclass
@@ -5,6 +6,7 @@ from typing import Optional, Tuple
 
 import requests
 
+from .comments import CommentPicker, load_pool
 from .errors import TaskError, UncertainSubmission
 from .weapi import encode
 
@@ -15,6 +17,17 @@ class Receipt:
     score: int
     points: Optional[int] = None
     extra_count: Optional[int] = None
+
+
+def extra_score(work: dict, score: str) -> str:
+    """小评分（旋律/演唱/歌词）：按平台给的 supportExtraEvaTypes 逐项打分，跟随总评分。
+
+    必须用 json.dumps —— str(dict) 出单引号，不是合法 JSON，真客户端不会这么发。
+    """
+    dims = work.get("supportExtraEvaTypes") or []
+    if not isinstance(dims, list) or not dims:
+        return "{}"
+    return json.dumps({str(dim): int(score) for dim in dims}, separators=(",", ":"))
 
 
 def post_action(session, url, data):
@@ -45,6 +58,31 @@ class Signer:
         self.logger = logger
         self.config = config
         self.sign_url = "https://interface.music.163.com/weapi/music/partner/work/evaluate"
+        self.antispam_url = "https://interface.music.163.com/weapi/music/partner/custom/content/antispam"
+        self.comment_picker = CommentPicker(load_pool(), config.get("comment_prob", 1.0))
+
+    def _antispam(self, comment: str, work: dict) -> bool:
+        """乐评内容预检。跳过这一步评论只会贴出去、不记分（+1/首 不发）。"""
+        try:
+            reply = post_action(self.session, self.antispam_url, {
+                "type": "comment", "content": comment,
+                "taskId": self.task_id, "workId": work["id"],
+            })
+        except TaskError:
+            raise
+        except Exception as exc:
+            self.logger.warning(f"乐评预检失败（{type(exc).__name__}），本次不带评论提交。")
+            return False
+        if str(reply.get("code")) == "200":
+            return True
+        self.logger.warning("乐评预检未通过，本次不带评论提交。")
+        return False
+
+    def _comment(self, work: dict) -> str:
+        comment = self.comment_picker.pick()
+        if not comment:
+            return ""
+        return comment if self._antispam(comment, work) else ""
 
     def _get_score_and_tag(self, work: dict) -> Tuple[str, str]:
         """Only strategies 1 and 2 still depend on the work's name or artist."""
@@ -63,14 +101,19 @@ class Signer:
             tag = f"{score}-A-1"
         else:
             score, tag = self._get_score_and_tag(work)
+        comment = self._comment(work)
         data = {
             "taskId": self.task_id,
             "workId": work["id"],
             "score": score,
             "tags": tag,
-            "customTags": "%5B%5D",
-            "comment": "",
+            # 真 Web 端发的就是 "[]"；旧抓包里的 %5B%5D 是 URL 编码残留。
+            "customTags": "[]",
+            "comment": comment,
+            "syncComment": "true" if comment else "false",
             "syncYunCircle": "true",
+            "extraScore": extra_score(work, score),
+            "source": "mp-music-partner",
         }
         if is_extra:
             data["extraResource"] = "true"

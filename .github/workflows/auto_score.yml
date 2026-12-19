@@ -48,6 +48,10 @@ jobs:
       env:
         MUSIC_U: ${{ secrets.MUSIC_U }}
         CSRF: ${{ secrets.CSRF }}
+        TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+        TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        TARGET_POINTS: ${{ secrets.TARGET_POINTS }}
+        COMMENT_PROB: ${{ secrets.COMMENT_PROB }}
         NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL }}
         EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
         SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
@@ -65,6 +69,10 @@ jobs:
       env:
         MUSIC_U: ${{ secrets.MUSIC_U }}
         CSRF: ${{ secrets.CSRF }}
+        TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+        TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        TARGET_POINTS: ${{ secrets.TARGET_POINTS }}
+        COMMENT_PROB: ${{ secrets.COMMENT_PROB }}
         NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL }}
         EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
         SMTP_SERVER: ${{ secrets.SMTP_SERVER }}

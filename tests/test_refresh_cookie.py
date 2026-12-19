@@ -63,6 +63,8 @@ class RefreshTests(unittest.TestCase):
             "NETEASE_MD5_PASSWORD": "private-digest",
             "GH_TOKEN": "private-github-token",
             "GH_REPO": "test/ncmp",
+            # 这些用例覆盖的是手机号密码登录那条路；扫码是默认路（见 test_features.py）。
+            "LOGIN_METHOD": "password",
         }
         self.key = nacl.public.PrivateKey.generate()
         self.public_key = {
@@ -407,6 +409,7 @@ class RefreshTests(unittest.TestCase):
             response({}, 204),
             {"code": 200, "data": daily},
             {"code": 200, "data": {**home, "integral": {"currentWeekIntegral": 0}}},
+            OK,  # 乐评内容预检（antispam），在 evaluate 之前
             {"code": 200, "data": {"evaluateRes": True}, "debug": "private-redirect"},
             {"code": 200, "data": done},
             {"code": 200, "data": {**home, "integral": {"currentWeekIntegral": 8}}},
