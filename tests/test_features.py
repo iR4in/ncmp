@@ -4,6 +4,7 @@ from datetime import date
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from src.core.bot import MusicPartnerBot
 from src.core.comments import CommentPicker, load_pool
 from src.core.daily_report import format_report, plan_text, progress_bar
 from src.core.qrlogin import QrLogin, QrLoginError
@@ -193,6 +194,60 @@ class ReportTests(unittest.TestCase):
     def test_plan_text_follows_the_target_setting(self):
         self.assertEqual(plan_text(FakeConfig(target_points=320)), "达标即停（目标 320）")
         self.assertEqual(plan_text(FakeConfig()), "跑满（不设上限）")
+
+
+class TargetTests(unittest.TestCase):
+    DAILY = {
+        "id": 1, "count": 1, "completedCount": 0,
+        "works": [{"completed": False, "work": {"id": 5, "name": "n", "authorName": "a"}}],
+        "dailyTaskScoreLimit": {"dailyBasicTaskScore": 8, "dailyExtendEvaluateScore": 1,
+                                "dailyMaxExtendEvaluateScore": 15},
+    }
+    HOME = {"period": 75, "week": 2, "integral": {"currentWeekIntegral": 10}}
+
+    def bot(self, target):
+        return MusicPartnerBot(FakeConfig(target_points=target), Mock(), Mock(),
+                               user_id=7, daily_data=self.DAILY)
+
+    def test_reached_target_skips_scoring(self):
+        reads = []
+
+        def read(reader, query, section=None):
+            reads.append(query)
+            return self.HOME if query == "home" else {"integral": 320}
+
+        progress = Mock()
+        bot = self.bot(320)
+        with patch("src.core.partner.PartnerReader.read", read):
+            week = bot._daily(progress)
+        self.assertEqual(week, "75-2")
+        self.assertEqual(bot.reached_target, 320)
+        progress.begin.assert_not_called()
+        self.assertIn("user", reads)
+
+    def test_no_target_never_reads_period_points(self):
+        reads = []
+
+        def read(reader, query, section=None):
+            reads.append(query)
+            return self.HOME
+
+        progress = Mock()
+        progress.begin.side_effect = RuntimeError("stop here")
+        bot = self.bot(None)
+        with patch("src.core.partner.PartnerReader.read", read):
+            with self.assertRaises(RuntimeError):
+                bot._daily(progress)
+        self.assertNotIn("user", reads)
+        self.assertIsNone(bot.reached_target)
+
+    def test_missing_integral_stops_the_run(self):
+        from src.core.bot import period_points
+        from src.core.errors import TaskError
+        from src.core.partner import PartnerReader
+        with patch("src.core.partner.PartnerReader.read", lambda self, q, s=None: {}):
+            with self.assertRaises(TaskError):
+                period_points(PartnerReader(Mock()))
 
 
 if __name__ == "__main__":

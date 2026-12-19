@@ -19,6 +19,15 @@ def balance(reader):
     raise TaskError("无法核对本周积分，已停止评分。")
 
 
+def period_points(reader):
+    """本期实计积分（user/info/get，App「我的记录」同源）。读不到就不猜。"""
+    data = reader.read("user")
+    integral = data.get("integral") if isinstance(data, dict) else None
+    if type(integral) is int and integral >= 0:
+        return integral
+    raise TaskError("无法核对本期积分，已停止评分。")
+
+
 class MusicPartnerBot:
     def __init__(self, config, logger, session, *, user_id=None, notifier=None, daily_data=None):
         self.config = config
@@ -28,6 +37,7 @@ class MusicPartnerBot:
         self.notifier = notifier
         self.daily_data = daily_data
         self.failure = None
+        self.reached_target = None
 
     def run(self) -> bool:
         try:
@@ -54,6 +64,13 @@ class MusicPartnerBot:
         if trial and task.count > DAILY_SLOTS:
             raise TaskError("基础任务超过五档对照的每日额度，已停止评分。")
         week, before = balance(self.reader)
+        target = self.config.get("target_points")
+        if target:
+            reached = period_points(self.reader)
+            if reached >= target:
+                self.reached_target = reached
+                self.logger.info(f"本期积分 {reached} 已达目标 {target}，本次不评分。")
+                return week
         progress.begin(week, before, task, trial=trial)
         progress.reconcile(task.rows, extra=False)
         if progress.initial and "prior" in progress.day:

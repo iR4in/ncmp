@@ -38,7 +38,7 @@ def report_enabled(config, notifier) -> bool:
     return notifier.tg_enabled or bool(config.get("notify_email") and config.get("email_password"))
 
 
-def send_daily_report(config, session, logger, notifier, before: dict) -> None:
+def send_daily_report(config, session, logger, notifier, before: dict, reached=None) -> None:
     """日报失败不影响评分结果。"""
     if not report_enabled(config, notifier):
         logger.info("未配置 Telegram 或邮箱，跳过每日报告")
@@ -49,13 +49,16 @@ def send_daily_report(config, session, logger, notifier, before: dict) -> None:
         gained = None
         if before.get("integral") is not None and integral is not None:
             gained = max(0, integral - before["integral"])
+        plan = plan_text(config)
+        if reached is not None:
+            plan = f"已达标（{reached} ≥ {config.get('target_points')}），今天跳过"
         body = format_report(
             period=info.get("period") or before.get("period"),
             integral=integral,
             target=config.get("target_points"),
             gained=gained,
             cookie_days=cookie_days_left(session),
-            plan=plan_text(config),
+            plan=plan,
         )
         subject = "网易云音乐合伙人 · " + datetime.now(BJT).strftime("%Y-%m-%d")
         if not notifier.send_notification(subject, body):
@@ -104,7 +107,8 @@ def main(*, defer_login: bool = False, recover: bool = False) -> int:
                 logger.info("✅ 评分执行成功")
                 if saved:
                     saved = roll_cookies(config, session, logger)
-                send_daily_report(config, session, logger, notifier, before)
+                send_daily_report(config, session, logger, notifier, before,
+                                  reached=bot.reached_target)
                 return 0 if saved else 1
             subject, message = "执行失败提醒", bot.failure or "评分任务失败，请检查日志。"
     except CookieError as exc:
