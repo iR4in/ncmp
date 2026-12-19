@@ -250,5 +250,26 @@ class TargetTests(unittest.TestCase):
                 period_points(PartnerReader(Mock()))
 
 
+class ConfigValidationTests(unittest.TestCase):
+    """新加的三个字段写错类型要在加载时就报错，别等到运行期。"""
+    BASE = {"Cookie_MUSIC_U": "u", "Cookie___csrf": "c"}
+
+    def validate(self, **extra):
+        from src.utils.config import Config
+        config = Config.__new__(Config)
+        config._validate_config({**self.BASE, **extra})
+
+    def test_valid_new_fields_pass(self):
+        self.validate(target_points=320, comment_prob=0.4, login_method="password")
+
+    def test_wrong_types_are_rejected(self):
+        for bad in ({"target_points": "320"}, {"target_points": -1},
+                    {"comment_prob": "0.5"}, {"comment_prob": 1.5},
+                    {"login_method": "sms"}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    self.validate(**bad)
+
+
 if __name__ == "__main__":
     unittest.main()

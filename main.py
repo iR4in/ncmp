@@ -127,5 +127,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--defer-login", action="store_true", help="将失效状态交给 Actions 恢复步骤")
-    mode.add_argument("--recover", action="store_true", help="失效时自动登录并继续评分")
+    mode.add_argument("--recover", action="store_true", help="失效时自动登录（默认扫码）并继续评分")
     raise SystemExit(main(**vars(parser.parse_args())))
