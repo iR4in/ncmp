@@ -13,8 +13,12 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
   - 支持本地手动运行
   - 支持 GitHub Actions 自动执行
 - 每周使用现有 Cookie 请求续期，每天评分前检查登录状态
-- 配置登录凭据后，Cookie 失效时可自动登录并继续当天评分
-- 可选邮件通知，区分行为验证码、登录失败、接口异常和 GitHub 写入失败
+- Cookie 失效时自动走**扫码登录**：把登录二维码和链接发到 Telegram，手机上确认后写回 Secrets
+- 每轮结束把平台响应里下发的新 Cookie 写回 Secrets（滚动），日报里显示 Cookie 剩余天数
+- 评分请求补齐新协议字段（`source`、`syncComment`、`extraScore` 小项跟随总评分），并可附带乐评（先过内容预检，语料池当日不重复）
+- 可选本期目标 `TARGET_POINTS`：达到后当天跳过评分，新一期平台清零后自动恢复
+- 可选 Telegram 通知：日报含期号倒计时、目前积分 / 目标、进度条、今日加分、Cookie 到期天数；也支持邮件
+- 区分行为验证码、登录失败、接口异常和 GitHub 写入失败
 
 ## 使用前准备
 
@@ -32,10 +36,12 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
 已有 `MUSIC_U` 和 `CSRF` 就可以运行 Auto Score。若希望自动续期和恢复登录，按下面的步骤配置。已经配置过自动刷新的仓库可以沿用原有 Secrets。
 
 1. 在 [GitHub 令牌设置](https://github.com/settings/personal-access-tokens/new) 创建细粒度令牌，仅选择自己的 ncmp 仓库，授予仓库 **Secrets** 的 **Read and write** 权限。把令牌保存为仓库 Actions Secret `GH_TOKEN`。详见 [GitHub 的仓库 Secret 写入权限说明](https://docs.github.com/en/rest/actions/secrets#create-or-update-a-repository-secret)。
-2. 如需在 Cookie 失效后自动登录，添加 `NETEASE_PHONE` 和以下两项中的一项。
-   - `NETEASE_MD5_PASSWORD` 是密码的 MD5 摘要。两项同时存在时优先使用它。
-   - `NETEASE_PASSWORD` 是明文密码，脚本在本地计算 MD5。摘要同样可以用于登录，两者均需保密。
-3. 在 Actions 中启用 **Refresh Cookie** 和 **Auto Score**。可以手动运行 Refresh Cookie 验证配置，成功时可能更新仓库 Secrets。
+2. 如需在 Cookie 失效后自动登录：
+   - **扫码登录（默认）**：在 Actions 里手动运行 **QR Login**（或本地 `python qr_login.py`），登录二维码和链接会发到 Telegram，手机确认后写回 Secrets。需要配置 `TG_BOT_TOKEN` 和 `TG_CHAT_ID`。
+   - **手机号密码登录（备用，网易云的风控可能直接拦住）**：设 `LOGIN_METHOD=password`，再添加 `NETEASE_PHONE` 和以下两项中的一项。
+     - `NETEASE_MD5_PASSWORD` 是密码的 MD5 摘要。两项同时存在时优先使用它。
+     - `NETEASE_PASSWORD` 是明文密码，脚本在本地计算 MD5。摘要同样可以用于登录，两者均需保密。
+3. 在 Actions 中启用 **QR Login**、**Refresh Cookie** 和 **Auto Score**。可以手动运行 Refresh Cookie 或 QR Login 验证配置，成功时可能更新仓库 Secrets。
 
 #### 自动化如何工作
 
@@ -44,6 +50,20 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
 - 两个工作流在确认需要登录后，每次运行最多提交一次密码。网络超时、异常响应及合伙人权限不足都会报告失败，保留原有 Secrets。
 - 新 Cookie 必须通过账号和任务权限检查后才会写入。GitHub 分别保存两个 Secret，第二项失败时脚本会尝试恢复第一项。即使写入失败，每日任务仍会使用已经验证的会话评分，并以非零状态退出提醒检查。
 - 如果网易云返回 `8821`，表示需要行为验证码。脚本会停止本次登录或续期，不重复提交密码。若现有 Cookie 仍能评分，可继续使用。若已失效，请在[网易云音乐网页版](https://music.163.com/)完成本人验证，按上文步骤更新同一会话的两项 Cookie。服务端要求人工验证时无法保证全程无人值守。
+- **QR Login** 只在手动触发时运行：先拿一个 `unikey`，把二维码图片和 `https://music.163.com/login?codekey=…` 链接发到 Telegram，然后每 2 秒轮询一次、最多 4 分钟（`800` 过期 / `801` 等待扫码 / `802` 已扫待确认 / `803` 成功）。成功后照旧校验账号再写入 Secrets。`unikey` 与链接不写日志，二维码只在内存里发出、不上传 artifact。
+- **Cookie 滚动**：每轮评分结束，如果平台在响应里下发了新的 `MUSIC_U` / `__csrf`，脚本会把它们写回 Secrets（只在值真的变了时才写）。这样不必等到 Cookie 自然过期再重扫 —— 日报里的「Cookie 还剩 N 天」就是给它做验证用的。
+
+### 配置 Telegram 通知（推荐，可选）
+
+1. 在 Telegram 找 [@BotFather](https://t.me/BotFather) 创建 bot，拿到 token
+2. 给这个 bot 发一条消息，然后打开 `https://api.telegram.org/bot<你的token>/getUpdates`，从返回里找到 `chat.id`
+3. 在仓库 Actions Secrets 填 `TG_BOT_TOKEN` 和 `TG_CHAT_ID`
+
+配置之后：
+
+- 每天评分结束发一份日报：期号与剩余天数、目前积分 / 目标 / 进度条 / 还差多少、今日加分、今日方案、Cookie 到期天数
+- 评分失败、Cookie 失效、需要扫码登录时单独告警
+- 配了 Telegram 就优先走 Telegram，没配时才退回邮件
 
 ### 配置邮箱通知（可选）
 
@@ -117,6 +137,8 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
    }
    ```
 
+   `setting.json` 里可选的新字段：`"tg_bot_token"` / `"tg_chat_id"`（Telegram 通知与扫码登录）、`"target_points"`（本期积分目标，留空 = 不设上限）、`"comment_prob"`（每首留评概率，默认 `1.0`）、`"login_method"`（默认 `"qr"` 扫码，`"password"` 走手机号密码）。
+
 5. 使用已有 Cookie 只读检查登录和任务数据。结果包含个人统计，请留在本机。
 
    ```bash
@@ -129,6 +151,14 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
    python main.py
    ```
 
+7. 需要强制重新扫码登录时：
+
+   ```bash
+   python qr_login.py
+   ```
+
+   二维码与登录链接会发到 Telegram；要写回 GitHub Secrets 需配置 `gh_token` / `gh_repo`。
+
 ### 方式二：GitHub Actions 自动执行
 
 1. Fork 本仓库到你的 GitHub 账号
@@ -137,6 +167,11 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
    在你 fork 的仓库中，进入 Settings -> Secrets and variables -> Actions，添加以下配置：
    - `MUSIC_U`：网易云音乐 MUSIC_U Cookie
    - `CSRF`：网易云音乐 CSRF Token
+   - `TG_BOT_TOKEN`：Telegram bot token（可选，推荐；日报与扫码登录都靠它）
+   - `TG_CHAT_ID`：Telegram chat id（可选，推荐）
+   - `TARGET_POINTS`：本期积分目标（可选；留空 = 不设上限、每天跑满；设了则达到当天跳过）
+   - `COMMENT_PROB`：每首留评概率（可选，默认 `1.0`；嫌一天说 20 句话太密就填 `0.4`）
+   - `LOGIN_METHOD`：登录方式（可选，默认 `qr` 扫码；填 `password` 才走手机号密码）
    - `NOTIFY_EMAIL`：邮箱地址（可选）
    - `EMAIL_PASSWORD`：邮箱密码（可选）
    - `SMTP_SERVER`：smtp.gmail.com（可选）
@@ -152,7 +187,7 @@ ncmp(NetEase Cloud Music Partner/网易云音乐合伙人)
 3. 启用 GitHub Actions：
    - 进入仓库的 Actions 页面
    - 点击 "I understand my workflows, go ahead and enable them"
-   - Actions 将会按照预设时间自动运行（默认北京时间1点）
+   - Actions 将会按照预设时间自动运行（默认北京时间 9 点）
 
 ## 进度和重跑
 
@@ -214,7 +249,9 @@ CSV 使用 UTF-8 编码，每周一行，必需列为 `期,周,评定数,精准�
 - 目前仅对 Gmail/QQ邮箱 进行了验证，其他邮箱可能需要自行测试
 - 邮箱密码为授权码，而非邮箱登录密码
 - 任务提交默认间隔为 15–20 秒。请遵守音乐合伙人规则，自动化刷分或无差别打分可能导致资格被取消。
-- Cookie 有效期由网易云决定，建议开启邮件通知。切勿在日志、截图或 Issue 中粘贴 Cookie、密码摘要或 Token。
+- Cookie 有效期由网易云决定，建议开启 Telegram 或邮件通知。切勿在日志、截图或 Issue 中粘贴 Cookie、密码摘要或 Token。
+- 乐评语料池在 `config/comment_pool.json`（60 条），可以自行增删；同一轮内不会重复，池用完这一轮就不再留评。评论文本会先过平台的 `antispam` 预检，没过就不带评论提交（带上去也不记分）。
+- 评分的 `extraScore`（旋律 / 演唱 / 歌词三项小评分）按平台返回的 `supportExtraEvaTypes` 逐项打分，取值跟随总评分。`COMMENT_PROB` 默认 `1.0`（每首都留评，一天 20 条），想保守就调低。
 - 本地运行 `python main.py` 只使用已有 Cookie。`python refresh_cookie.py` 和 `python main.py --recover` 在配置写入权限后可更新 GitHub Secrets，不会改写本地配置文件。
 
 ## 离线回归测试
