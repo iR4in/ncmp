@@ -19,7 +19,7 @@ HOST = "https://interface.music.163.com"
 QR_PAGE = "https://music.163.com/login?codekey={key}"
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
       "(KHTML, like Gecko) Version/17.0 Safari/605.1.15")
-POLL_INTERVAL = 2
+POLL_INTERVAL = 4
 POLL_TIMEOUT = 240
 QR_CODES = (200, 800, 801, 802, 803)
 
@@ -62,6 +62,12 @@ class QrLogin:
         if response.status_code != 200:
             raise QrLoginError(f"扫码接口请求失败（HTTP {response.status_code}）。")
         code = reply.get("code")
+        if code == 8821:
+            # 常见于 Actions 的数据中心出口 IP；换平时网络手抄一次最稳。
+            raise QrLoginError(
+                "网易云要求行为验证码（8821）。Actions 出口 IP 容易被风控："
+                "请用平时网络在 music.163.com 扫码登录后，把 MUSIC_U 和 CSRF 更新到 Secrets。"
+            )
         if type(code) is not int or code not in QR_CODES:
             # 8821（行为验证码）等都在这里被拦下，不再继续轮询。
             raise QrLoginError(f"扫码接口被拒绝（code={code}）。")
