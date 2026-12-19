@@ -73,8 +73,15 @@ class QrLoginTests(unittest.TestCase):
 
     def test_challenge_code_stops_the_polling(self):
         login, _, prompt = self.run_login([{"code": 8821, "message": "需要行为验证码"}])
-        with self.assertRaises(QrLoginError):
+        with self.assertRaises(QrLoginError) as ctx:
             login.run(prompt.append)
+        # 提示要告诉用户「换平时网络手抄」而不是只说 code
+        self.assertIn("8821", str(ctx.exception))
+        self.assertIn("MUSIC_U", str(ctx.exception))
+
+    def test_polling_interval_is_four_seconds(self):
+        from src.core import qrlogin
+        self.assertEqual(qrlogin.POLL_INTERVAL, 4)
 
     def test_timeout_without_scanning(self):
         login, _, prompt = self.run_login([{"code": 200, "unikey": "k"}])
