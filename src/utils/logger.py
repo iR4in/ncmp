@@ -11,6 +11,8 @@ class Logger:
         )
         # urllib3 的调试日志可能包含带 csrf_token 的完整请求 URL。
         logging.getLogger("urllib3").setLevel(logging.WARNING)
+        # pyncm 的日志含手机号、密码摘要与原始响应，一律不进日志。
+        logging.getLogger("pyncm.api").disabled = True
         self.logger = logging.getLogger(__name__)
 
     def debug(self, message: str) -> None:

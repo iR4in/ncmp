@@ -56,6 +56,12 @@ class Config:
         # Actions 把未配置的 Secret 传为空串，和省略配置一样采用默认上限。
         full = os.getenv("FULL_EXTRA_TASKS", "").strip().lower()
         config["full_extra_tasks"] = not full or full in ("1", "true", "yes")
+        if comment_prob := os.getenv("COMMENT_PROB", "").strip():
+            config["comment_prob"] = float(comment_prob)
+        if target := os.getenv("TARGET_POINTS", "").strip():
+            config["target_points"] = int(target)
+        if login_method := os.getenv("LOGIN_METHOD", "").strip():
+            config["login_method"] = login_method
             
         config.setdefault("wait_time_min", 15)
         config.setdefault("wait_time_max", 20)
