@@ -50,7 +50,12 @@ def format_report(*, period, integral, target, gained, cookie_days, plan,
     lines = []
     if period:
         start, end = bounds(period)
-        lines.append(f"{period} 期 · {start:%m-%d} ~ {end:%m-%d}（还剩 {days_left(period, today)} 天）")
+        today = today or date.today()
+        line = f"{period} 期 · {start:%m-%d} ~ {end:%m-%d}（还剩 {days_left(period, today)} 天）"
+        if not start <= today <= end:
+            # 锚点（74 期 = 2026-11-09）过期时，这里会先把话说明白。
+            line += "  ⚠ 期号与日期对不上，检查锚点"
+        lines.append(line)
     else:
         lines.append("期号未知（平台接口未返回）")
     lines.append("")
